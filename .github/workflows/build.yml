@@ -1,41 +1,129 @@
+
 name: Build PBZ-FG ELF
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-24.04
+
     steps:
-      - name: Checkout repository
+      - name: Checkout PBZ-FG
         uses: actions/checkout@v4
 
-      - name: Install build dependencies
+      - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential git cmake ninja-build meson pkg-config \
-            python3 python3-mako python3-yaml python3-pyelftools glslang-tools spirv-tools \
-            llvm llvm-dev libclang-dev clang lld wget unzip tar xz-utils zlib1g-dev libelf-dev
+          sudo apt-get install -y \
+            build-essential \
+            git \
+            cmake \
+            ninja-build \
+            meson \
+            pkg-config \
+            python3 \
+            python3-mako \
+            python3-yaml \
+            python3-pyelftools \
+            glslang-tools \
+            spirv-tools \
+            wget \
+            unzip \
+            xz-utils \
+            zlib1g-dev \
+            libelf-dev
+
+      - name: Install LLVM 21
+        run: |
+          wget -O llvm.sh https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 21
+
+          sudo apt-get install -y \
+            clang-21 \
+            lld-21 \
+            llvm-21
+
+          sudo ln -sf /usr/bin/ld.lld-21 /usr/local/bin/ld.lld
+          sudo ln -sf /usr/bin/llvm-objcopy-21 /usr/local/bin/llvm-objcopy
+          sudo ln -sf /usr/bin/llvm-readelf-21 /usr/local/bin/llvm-readelf
+          sudo ln -sf /usr/bin/llvm-objdump-21 /usr/local/bin/llvm-objdump
+          sudo ln -sf /usr/bin/llvm-nm-21 /usr/local/bin/llvm-nm
+
+          clang-21 --version
+          ld.lld --version
+          llvm-objcopy --version
 
       - name: Install PS5 Payload SDK v0.50
         run: |
-          wget -O /tmp/ps5-payload-sdk.zip https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip
-          sudo unzip -q -d /opt /tmp/ps5-payload-sdk.zip
+          wget -O /tmp/ps5-payload-sdk.zip \
+            https://github.com/ps5-payload-dev/sdk/releases/download/v0.50/ps5-payload-sdk.zip
 
-      - name: Build opengnm-psbc shader compiler
+          sudo unzip -q -o \
+            -d /opt \
+            /tmp/ps5-payload-sdk.zip
+
+          test -x /opt/ps5-payload-sdk/bin/prospero-clang
+
+          echo "PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk" >> "$GITHUB_ENV"
+
+      - name: Checkout PS5 OpenGL SDK
+        uses: actions/checkout@v4
+        with:
+          repository: darkxex/ps5-opengl
+          path: ps5-opengl
+
+      - name: Fetch and verify pinned PSBC sources
+        working-directory: ps5-opengl
         run: |
+          python3 tools/fetch-sources.py
           python3 tools/fetch-sources.py --verify-psbc
+
+      - name: Build PSBC compiler
+        working-directory: ps5-opengl
+        run: |
           bash toolchain/build-opengnm-psbc.sh
 
-      - name: Build PBZ-FG loader ELF
-        run: |
-          make loader PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk PSBC_DIR="$PWD/third_party/opengnm-psbc"
+          test -s third_party/opengnm-psbc/libpsbc.a
 
-      - name: Upload compiled ELF
+          echo "PSBC_DIR=$GITHUB_WORKSPACE/ps5-opengl/third_party/opengnm-psbc" >> "$GITHUB_ENV"
+
+      - name: Verify build environment
+        run: |
+          test -x "$PS5_PAYLOAD_SDK/bin/prospero-clang"
+          test -s "$PSBC_DIR/libpsbc.a"
+
+          command -v glslangValidator
+          command -v spirv-opt
+          command -v spirv-val
+          command -v clang-21
+          command -v ld.lld
+          command -v llvm-objcopy
+
+      - name: Build and verify ELF
+        run: |
+          make -j2 BLOB_CC=clang-21 check-release
+
+          test -s build/release/ps5-fg-ng.elf
+          test -s build/debug/ps5-fg-ng.elf
+
+          ls -lh build/release/ps5-fg-ng.elf
+          ls -lh build/debug/ps5-fg-ng.elf
+
+      - name: Upload PS5 ELF artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: pbz-fg-1080p-elf
-          path: build/release/ps5-fg-ng.elf
+          name: PBZ-FG-PS5-BUILD
+          path: |
+            build/release/ps5-fg-ng.elf
+            build/debug/ps5-fg-ng.elf
+          if-no-files-found: error
+          retention-days: 14
           
