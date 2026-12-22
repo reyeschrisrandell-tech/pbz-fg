@@ -21,20 +21,18 @@ jobs:
 
       - name: Install PS5 Payload SDK v0.50
         run: |
-          wget -qO /tmp/ps5-payload-sdk.zip https://github.com
+          GH="https://github.com"
+          wget -qO /tmp/ps5-payload-sdk.zip "$GH/ps5-payload-dev/sdk/releases/download/v0.50/ps5-payload-sdk.zip"
           sudo unzip -q -d /opt /tmp/ps5-payload-sdk.zip
 
       - name: Build opengnm-psbc shader compiler
         run: |
-          git clone --depth 1 https://github.com /tmp/ps5-fgng
-          cp -r /tmp/ps5-fgng/tools /tmp/ps5-fgng/toolchain /tmp/
-          cd /tmp
           python3 tools/fetch-sources.py --verify-psbc
           bash toolchain/build-opengnm-psbc.sh
 
       - name: Build PBZ-FG loader ELF
         run: |
-          make loader PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk PSBC_DIR=/tmp/third_party/opengnm-psbc
+          make loader PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk PSBC_DIR="$PWD/third_party/opengnm-psbc"
 
       - name: Upload compiled ELF
         uses: actions/upload-artifact@v4
