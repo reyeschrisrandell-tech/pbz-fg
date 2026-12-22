@@ -21,8 +21,7 @@ jobs:
 
       - name: Install PS5 Payload SDK v0.50
         run: |
-          GH="https://github.com"
-          wget -qO /tmp/ps5-payload-sdk.zip "$GH/ps5-payload-dev/sdk/releases/download/v0.50/ps5-payload-sdk.zip"
+          wget -O /tmp/ps5-payload-sdk.zip https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip
           sudo unzip -q -d /opt /tmp/ps5-payload-sdk.zip
 
       - name: Build opengnm-psbc shader compiler
